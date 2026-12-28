@@ -1,5 +1,8 @@
-name: Setup agent-device
-description: Install the agent-device CLI and release its session after the job.
+name: agent-device
+description: Run your mobile app on iOS simulators and Android emulators, and build iOS apps without a Mac runner.
+branding:
+  icon: smartphone
+  color: purple
 inputs:
   version:
     description: Exact agent-device version or latest
