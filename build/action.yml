@@ -9,6 +9,8 @@ inputs:
     default: '.'
   scheme:
     description: Xcode scheme. Required for reuse.
+  xcode:
+    description: Xcode version to build with.
   configuration:
     description: debug or release. Omit for the CLI default.
   env:

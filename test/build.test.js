@@ -103,6 +103,32 @@ test('miss builds once, exact hit skips build, native changes invalidate', async
   assert.equal(saved.size, 3);
 });
 
+test('exact Xcode versions reuse only their own builds', async t => {
+  const { env, run, calls, saved } = setup(t);
+  await run();
+  for (const version of ['27.1', '27.1.0', '27.2']) {
+    env.INPUT_XCODE = version;
+    assert.equal((await run()).reused, false);
+    assert.equal((await run()).reused, true);
+    assert.equal(calls().at(-1), `build --platform ios --send-source --max-usd 0 --json --scheme Demo --xcode ${version} --configuration debug`);
+  }
+  delete env.INPUT_XCODE;
+  assert.equal((await run()).reused, true);
+  assert.equal(saved.size, 4);
+});
+
+test('a major or other non-exact Xcode value goes to the CLI without reuse', async t => {
+  const { env, run, calls, keys, saved, logs } = setup(t);
+  for (const value of ['27', '27.1-beta']) {
+    env.INPUT_XCODE = value;
+    assert.equal((await run()).reused, false);
+    assert.ok(calls().at(-1).includes(` --xcode ${value} `));
+  }
+  assert.equal(logs.filter(line => line.includes('exact Xcode version')).length, 2);
+  assert.deepEqual(keys, []);
+  assert.equal(saved.size, 0);
+});
+
 test('a fingerprint with no native sources cannot identify a build', async t => {
   const { run, env, keys } = setup(t);
   env.EMPTY = '1';

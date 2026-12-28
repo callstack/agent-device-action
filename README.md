@@ -94,6 +94,7 @@ Sends your code to a cloud Mac and builds an iOS simulator app.
 | Input | Required | What it does |
 | --- | --- | --- |
 | `max-usd` | Yes | The most one build may cost, in USD. |
+| `xcode` | No | The Xcode version to build with. Use `'27'` for the newest 27 on the machine, or `'27.1'` for an exact version. |
 | `configuration` | No | `debug` or `release`. React Native and Expo apps default to `release`, other apps to `debug`. |
 | `scheme` | No | The Xcode scheme to build. Set it if your project has more than one, or to [skip builds](#skip-builds-you-dont-need). |
 | `working-directory` | No | The folder of your app. Default: the repository root. |
@@ -116,6 +117,7 @@ Set `configuration: debug` and a `scheme`. If nothing native changed since an ea
     scheme: Shop
 ```
 
+- If you set `xcode`, reuse needs an exact version such as `'27.1'`.
 - This works for React Native and Expo apps with `rock` or `@expo/fingerprint` installed.
 - A debug React Native app loads its JavaScript from Metro, so Metro has to run in your job.
 - Saved apps are kept in your repository's GitHub cache. Anyone who can open a pull request, also from a fork, can read them.
@@ -141,5 +143,5 @@ The app is then built every time, because a changed value could change the app. 
 - **Always set `--max-minutes`.** If GitHub's runner dies, nothing can release the device, and you pay until that limit.
 - **Build before you connect to a device.** The build step stops if one is already connected.
 - **Pull requests from forks can't use your key.** GitHub doesn't share secrets with them, so the job fails there.
-- **An Expo app in a subfolder needs its lockfile at the repository root.** With its own lockfile, it doesn't build.
+- **If your app closes as soon as it opens,** it may be too old for the newest Xcode. Update it or set `xcode: '26'`.
 - **"Could not confirm that the session was released"** means a device may still be running. Check your [DeviceRouter dashboard](https://router.agent-device.dev).
