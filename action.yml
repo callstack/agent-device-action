@@ -1,0 +1,16 @@
+name: Setup agent-device
+description: Install the agent-device CLI and clean up its default session after the job.
+inputs:
+  version:
+    description: Exact agent-device version or latest
+    default: latest
+  device-router-key:
+    description: Optional DeviceRouter API key
+outputs:
+  version:
+    description: Exact installed agent-device version
+runs:
+  using: node24
+  main: dist/main.js
+  post: dist/post.js
+  post-if: always()

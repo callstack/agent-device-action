@@ -1,0 +1,15 @@
+{
+  "name": "agent-device-action",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js src/post.js --bundle --platform=node --format=esm --splitting --outdir=dist --entry-names=[name] --chunk-names=shared --minify --legal-comments=external --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@actions/core": "3.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

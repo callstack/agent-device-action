@@ -1,0 +1,15 @@
+const fs = require('node:fs');
+const env = process.env;
+const command = process.argv.slice(2).join(' ');
+const calls = fs.existsSync('calls') ? fs.readFileSync('calls', 'utf8') : '';
+if (env.AGENT_DEVICE_STATE_DIR !== process.cwd() + '/state' ||
+    env.AGENT_DEVICE_HOME !== env.EXPECT_HOME ||
+    (env.AGENT_DEVICE_CLOUD_API_KEY || '') !== (env.EXPECT_KEY || '')) process.exit(1);
+fs.appendFileSync('calls', command + '\n');
+if (env.RESULT === 'error') {
+  console.error(env.AGENT_DEVICE_CLOUD_API_KEY);
+  process.exit(1);
+}
+const data = env.RESULT === 'empty' ? { connected: false }
+  : { released: env.RESULT !== 'pending' && Boolean(calls) };
+console.log(JSON.stringify({ data }));
