@@ -1,0 +1,27 @@
+const fs = require('node:fs');
+const env = process.env;
+const command = process.argv.slice(2).join(' ');
+const calls = fs.existsSync('calls') ? fs.readFileSync('calls', 'utf8') : '';
+if (env.AGENT_DEVICE_STATE_DIR !== process.cwd() + '/state' ||
+    env.AGENT_DEVICE_HOME !== env.EXPECT_HOME ||
+    (env.AGENT_DEVICE_CLOUD_API_KEY || '') !== (env.EXPECT_KEY || '') ||
+    env.AGENT_DEVICE_CLOUD_BASE_URL !== env.EXPECT_URL || env.AGENT_DEVICE_PLATFORM) process.exit(1);
+fs.appendFileSync('calls', command + '\n');
+if (env.RESULT === 'error' || (env.RESULT === 'flaky' && !calls)) {
+  console.error(env.AGENT_DEVICE_CLOUD_API_KEY);
+  process.exit(1);
+}
+if (command === 'disconnect --all --json') {
+  if (env.FAKE_REFUSE_ALL) process.exit(1);
+  const pending = env.RESULT === 'pending' || (env.RESULT === 'retry' && !calls);
+  const sessions = env.RESULT === 'empty' ? [] : [
+    { session: 'default', released: true },
+    { session: 'smoke', released: !pending && env.RESULT !== 'no-lease' },
+  ];
+  console.log(JSON.stringify({ success: true, data: { sessions } }));
+  process.exitCode = pending ? 1 : 0;
+  return;
+}
+const data = env.RESULT === 'empty' ? { connected: false }
+  : { released: env.RESULT !== 'pending' && Boolean(calls) };
+console.log(JSON.stringify({ data }));

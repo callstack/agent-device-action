@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+const spec = process.argv.at(-1);
+if (process.env['INPUT_DEVICE-ROUTER-KEY'] || process.env.AGENT_DEVICE_CLOUD_API_KEY) process.exit(1);
+if (!spec.startsWith('agent-device@')) process.exit(2);
+fs.mkdirSync('node_modules/.bin', { recursive: true });
+fs.mkdirSync('node_modules/agent-device');
+fs.copyFileSync(process.env.FAKE_CLI, 'node_modules/.bin/agent-device');
+const version = spec.endsWith('@latest') ? process.env.FAKE_LATEST : spec.split('@')[1];
+fs.writeFileSync('node_modules/agent-device/package.json', JSON.stringify({ version }));
