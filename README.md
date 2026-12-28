@@ -66,7 +66,7 @@ jobs:
 
 Running the action approves sending the CLI's staged source and starting one build up to the required `max-usd` cap. Set the repository variable above to a USD amount. Zero allows only free builds. The CLI checks the quote before booking. The action never retries a build.
 
-Use `steps.app.outputs.app-path` for the downloaded or restored `.app` archive (`.tar.gz`). `steps.app.outputs.reused` is `true` on a cache hit. Set `working-directory` to the app folder for a monorepo (default `.`).
+Use `steps.app.outputs.app-path` for the downloaded or restored `.app` archive (`.tar.gz`). `steps.app.outputs.reused` is `true` on a cache hit. Set `working-directory` to the app folder for a monorepo (default `.`). An Expo app in a subfolder with its own lockfile doesn't build yet; use a lockfile at the repository root.
 
 React Native and Expo default to Release. Release always builds. Choose `configuration: debug` and set `scheme` to enable reuse. A Debug React Native app loads JavaScript from Metro.
 
