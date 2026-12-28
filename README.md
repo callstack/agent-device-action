@@ -8,7 +8,7 @@ It's for mobile teams, and their coding agents, who want to see a change working
 - **Build your iOS app** without a Mac runner.
 - **Clean up after itself.** Cloud devices are released when the job ends, also when it fails or is cancelled.
 
-Cloud devices and iOS builds come from [DeviceRouter](https://router.agent-device.dev). You can also use the action [without DeviceRouter](#use-it-without-devicerouter), with simulators on a macOS runner.
+Cloud devices and iOS builds come from [DeviceRouter](https://router.agent-device.dev). You can also use the action [without DeviceRouter](#use-it-without-devicerouter), with a simulator you start yourself.
 
 ## Quick start
 
@@ -61,20 +61,14 @@ Replace `com.example.shop` with your app's bundle ID. See the [agent-device comm
 
 ## Use it without DeviceRouter
 
-On a macOS runner, agent-device can use the simulators that are already there. You don't need a key:
+Leave out `device-router-key`, and the action installs agent-device for the devices your job provides, such as a simulator you start on a macOS runner:
 
 ```yaml
-jobs:
-  ios:
-    runs-on: macos-latest
-    steps:
-      - uses: callstack/agent-device-action@v1
-      - run: |
-          agent-device open com.apple.Preferences --platform ios
-          agent-device screenshot settings.png
+- uses: callstack/agent-device-action@v1
+- run: agent-device --version
 ```
 
-This opens the Settings app. To test your own app, build it in the job and run `agent-device install <path> --platform ios` first.
+Start the simulator before you run agent-device commands. A simulator's first start on GitHub's macOS runners can take several minutes.
 
 ## What's included
 
@@ -86,7 +80,7 @@ Installs agent-device and releases the job's devices at the end. Needs Node.js 2
 
 | Input | Required | What it does |
 | --- | --- | --- |
-| `device-router-key` | No | Your DeviceRouter key, for cloud devices and builds. Leave it out to use simulators on a macOS runner. |
+| `device-router-key` | No | Your DeviceRouter key, for cloud devices and builds. Leave it out if your job provides its own device. |
 | `version` | No | The agent-device version, such as `0.22.20`. Default: `latest`. |
 
 | Output | What you get |
