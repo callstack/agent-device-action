@@ -22,7 +22,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: git diff --exit-code -- dist
+      - run: git diff --exit-code -- dist build/dist
       - run: npm test
       - uses: ./
         id: setup
