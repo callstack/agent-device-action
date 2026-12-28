@@ -32,11 +32,12 @@ function runner(t, version = 'latest', key = '') {
   const root = dirname(dirname(file('PATH').trim()));
   assert.equal(statSync(join(root, 'state')).mode & 0o777, 0o700);
   assert.ok(file('ENV').includes(join(root, 'state')));
-  function post(result, workflowKey = 'changed') {
+  function post(result, workflowKey = 'changed', job = {}) {
     Object.assign(env, {
       RESULT: result, EXPECT_HOME: version === 'latest' ? temp : join(root, 'home'),
       AGENT_DEVICE_STATE_DIR: '/wrong', AGENT_DEVICE_HOME: '/wrong',
       AGENT_DEVICE_CLOUD_API_KEY: workflowKey, EXPECT_KEY: key || workflowKey, PATH: '/wrong',
+      AGENT_DEVICE_PLATFORM: 'ios', ...job,
     });
     const output = run('post');
     return { output, calls: readFileSync(join(root, 'calls'), 'utf8') };
@@ -72,6 +73,20 @@ test('a key set by the workflow instead of the input still releases the session'
   assert.match(output, /^::add-mask::workflow%25key\n$/);
 });
 
+test('releases the session and keeps the address the job set', t => {
+  const url = 'https://cloud.example.test';
+  const { calls } = runner(t).post('empty', '', {
+    AGENT_DEVICE_SESSION: 'smoke', AGENT_DEVICE_CLOUD_BASE_URL: url, EXPECT_URL: url,
+  });
+  assert.equal(calls, 'disconnect --session smoke --json\n' + stop);
+});
+
+test('one failed disconnect is retried without a warning', t => {
+  const { calls, output } = runner(t).post('flaky', '');
+  assert.equal(calls, disconnect + disconnect + stop);
+  assert.equal(output, '');
+});
+
 test('a second pending stop warns without failing', t => {
   const { calls, output } = runner(t).post('pending');
   assert.equal(calls, disconnect + disconnect + stop);
@@ -80,8 +95,8 @@ test('a second pending stop warns without failing', t => {
 
 test('cleanup failures warn independently and suppress child diagnostics', t => {
   const { calls, output } = runner(t, 'latest', 'fake%secret').post('error');
-  assert.equal(calls, disconnect + stop);
-  assert.match(output, /::warning::.*disconnect/);
+  assert.equal(calls, disconnect + disconnect + stop);
+  assert.match(output, /::warning::.*released/);
   assert.match(output, /::warning::.*daemon/);
   assert.doesNotMatch(output, /fake%secret/);
 });

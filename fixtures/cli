@@ -4,9 +4,10 @@ const command = process.argv.slice(2).join(' ');
 const calls = fs.existsSync('calls') ? fs.readFileSync('calls', 'utf8') : '';
 if (env.AGENT_DEVICE_STATE_DIR !== process.cwd() + '/state' ||
     env.AGENT_DEVICE_HOME !== env.EXPECT_HOME ||
-    (env.AGENT_DEVICE_CLOUD_API_KEY || '') !== (env.EXPECT_KEY || '')) process.exit(1);
+    (env.AGENT_DEVICE_CLOUD_API_KEY || '') !== (env.EXPECT_KEY || '') ||
+    env.AGENT_DEVICE_CLOUD_BASE_URL !== env.EXPECT_URL || env.AGENT_DEVICE_PLATFORM) process.exit(1);
 fs.appendFileSync('calls', command + '\n');
-if (env.RESULT === 'error') {
+if (env.RESULT === 'error' || (env.RESULT === 'flaky' && !calls)) {
   console.error(env.AGENT_DEVICE_CLOUD_API_KEY);
   process.exit(1);
 }

@@ -1,5 +1,5 @@
 name: Setup agent-device
-description: Install the agent-device CLI and clean up its default session after the job.
+description: Install the agent-device CLI and release its session after the job.
 inputs:
   version:
     description: Exact agent-device version or latest
