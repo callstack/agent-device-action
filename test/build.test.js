@@ -1,35 +1,47 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { once } from 'node:events';
 import * as core from '@actions/core';
 import { build, options } from '../build/src/build.js';
 
 function setup(t) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'build-test-'));
-  const original = process.env;
+  const original = { ...process.env };
   t.after(() => {
-    process.env = original;
+    for (const key of Object.keys(process.env)) delete process.env[key];
+    Object.assign(process.env, original);
     rmSync(root, { recursive: true, force: true });
   });
   const app = join(root, 'mobile');
   mkdirSync(app);
-  const env = process.env = {
+  for (const key of Object.keys(process.env)) delete process.env[key];
+  const env = Object.assign(process.env, {
     PATH: root + ':' + original.PATH, HOME: root, AGENT_DEVICE_STATE_DIR: join(root, 'state'),
     RUNNER_TEMP: root, GITHUB_WORKSPACE: root, GITHUB_EVENT_NAME: 'push',
     GITHUB_EVENT_PATH: join(root, 'event'), GITHUB_REPOSITORY: 'owner/app',
     'INPUT_MAX-USD': '0', 'INPUT_WORKING-DIRECTORY': 'mobile',
     INPUT_CONFIGURATION: 'debug', INPUT_SCHEME: 'Demo',
     HASH: 'a'.repeat(40), PRIVATE_VALUE: 'never-echo-123',
-  };
+  });
   writeFileSync(join(app, 'package.json'), '{}');
   writeFileSync(join(root, 'agent-device'), `#!/bin/sh
 if [ "$1" = --version ]; then echo 0.22.20; exit 0; fi
+if [ "$*" = "connection status --json" ]; then
+  printf '{"success":true,"data":{"connected":%s}}' "\${CONNECTED:-false}"
+  exit 0
+fi
 echo "$@" >> calls
-echo "$PRIVATE_VALUE" >&2
-if [ "$FAIL" ]; then echo "$PRIVATE_VALUE"; exit 1; fi
+if [ "$WAIT" ]; then exec node wait.cjs; fi
+echo "Compiling Demo" >&2
+if [ "$INPUT_ENV" ]; then echo "Setting $PRIVATE_VALUE" >&2; fi
+if [ "$FAIL" ]; then
+  printf '{"success":false,"error":{"message":"Xcode build failed.\\\\nMissing header %s","hint":"Check dependencies."}}' "$SECOND"
+  exit 1
+fi
 printf '{"success":true,"data":{"stage":"built","artifactPath":"%s/app.tar.gz"}}' "$PWD"
 `, { mode: 0o755 });
   function install(tool) {
@@ -137,7 +149,13 @@ test('names only, no reuse or value in logs, keys, arguments or outputs', async 
       env: { ...env, FAIL }, encoding: 'utf8',
     });
     assert.equal(result.status, FAIL ? 1 : 0);
-    assert.doesNotMatch([result.stdout, result.stderr, ...calls(), ...logs].join(' '), /never-echo|second-secret/);
+    const masks = result.stdout.match(/^::add-mask::.*$/gm);
+    assert.deepEqual(masks, ['::add-mask::never-echo-123', '::add-mask::second-secret']);
+    const log = result.stdout.replace(/^::add-mask::.*$/gm, '');
+    assert.doesNotMatch([log, result.stderr, ...calls(), ...logs].join(' '), /never-echo|second-secret/);
+    assert.match(log, /Compiling Demo/);
+    assert.match(log, /Setting \*\*\*/);
+    if (FAIL) assert.match(log, /Xcode build failed\.%0AMissing header \*\*\*%0ACheck dependencies\./);
     if (!FAIL) assert.match(result.stdout, /app-path.*app.tar.gz[\s\S]*reused::false/);
   }
   env.INPUT_ENV = 'PRIVATE_VALUE=value';
@@ -179,7 +197,54 @@ test('cap required, failed builds never retry or save', async t => {
   assert.throws(run, /max-usd/);
   env['INPUT_MAX-USD'] = '0.50';
   env.FAIL = '1';
-  await assert.rejects(run, /check the build status/i);
+  await assert.rejects(run, /Missing header/);
   assert.equal(calls().length, 1);
   assert.equal(saved.size, 0);
 });
+
+test('active or unreadable connection status stops before the paid command', async t => {
+  const { env, run, app, saved } = setup(t);
+  env.CONNECTED = 'true';
+  await assert.rejects(run, /before connecting/);
+  env.CONNECTED = 'invalid';
+  await assert.rejects(run, /No JSON/);
+  assert.throws(() => readFileSync(join(app, 'calls')), { code: 'ENOENT' });
+  assert.equal(saved.size, 0);
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  test('streams progress and waits for cleanup after ' + signal, { timeout: 15000 }, async t => {
+    const { env, app, calls } = setup(t);
+    writeFileSync(join(app, 'wait.cjs'), `
+      const fs = require('node:fs');
+      for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
+        fs.writeFileSync('signal', signal);
+        setTimeout(() => {
+          fs.writeFileSync('cleanup', 'done');
+          console.log(JSON.stringify({error: {message: 'Build canceled. Machine stopped.'}}));
+          process.exitCode = 1;
+          clearTimeout(timeout);
+        }, 100);
+      });
+      const timeout = setTimeout(() => process.exit(2), 10000);
+      console.error('Machine started');
+    `);
+    const action = spawn(process.execPath, [resolve('build/dist/index.js')], {
+      cwd: app, env: { ...env, WAIT: '1', INPUT_CONFIGURATION: 'release' },
+    });
+    let log = '', sent = false;
+    action.stdout.on('data', chunk => {
+      log += chunk;
+      if (!sent && log.includes('Machine started')) {
+        sent = true;
+        action.kill(signal);
+      }
+    });
+    const [code] = await once(action, 'exit');
+    assert.equal(code, 1, log);
+    assert.equal(readFileSync(join(app, 'signal'), 'utf8'), signal);
+    assert.equal(readFileSync(join(app, 'cleanup'), 'utf8'), 'done');
+    assert.match(log, /Build canceled. Machine stopped./);
+    assert.equal(calls().length, 1);
+  });
+}

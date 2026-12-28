@@ -3,7 +3,11 @@ import * as core from '@actions/core';
 import { build, options } from './build.js';
 
 try {
-  const result = await build(options(core), cache, core.info);
+  const inputs = options(core);
+  for (const name of inputs.names) {
+    if (process.env[name]) core.setSecret(process.env[name]);
+  }
+  const result = await build(inputs, cache, core.info);
   core.setOutput('app-path', result.path);
   core.setOutput('reused', result.reused);
 } catch (error) {

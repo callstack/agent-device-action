@@ -1,4 +1,6 @@
-import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -110,12 +112,13 @@ export async function build({ cap, configuration, scheme, names, workspace, cwd 
   if (scheme) args.push('--scheme', scheme);
   if (configuration) args.push('--configuration', configuration);
   for (const name of names) args.push('--env', name);
-  let data;
-  try {
-    ({ data } = JSON.parse(run(cwd, 'agent-device', args)));
-  } catch {
-    throw new Error('agent-device build failed. Check the build status before retrying.');
+  const secrets = names.flatMap(name => process.env[name]?.split(/\r?\n/) || []).filter(Boolean);
+  const redact = text => secrets.reduce((line, value) => line.replaceAll(value, '***'), text);
+  const status = await cli(cwd, ['connection', 'status', '--json'], redact, info);
+  if (status?.connected !== false) {
+    throw new Error('No build started. Run the build before connecting to a simulator.');
   }
+  const data = await cli(cwd, args, redact, info);
   if (data?.stage !== 'built' || !data.artifactPath || !lstatSync(data.artifactPath).isFile()) {
     throw new Error('Expected a saved app. Build before connecting to a simulator.');
   }
@@ -131,4 +134,42 @@ export async function build({ cap, configuration, scheme, names, workspace, cwd 
     }
   }
   return { path: data.artifactPath, reused: false };
+}
+
+async function cli(cwd, args, redact, info) {
+  // Give the CLI its own process group so a runner group signal isn't delivered twice.
+  const child = spawn('agent-device', args, {
+    cwd, env: process.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let cancelled = false;
+  function cancel(signal) {
+    if (!cancelled) child.kill(signal);
+    cancelled = true;
+  }
+  process.on('SIGINT', cancel);
+  process.on('SIGTERM', cancel);
+  try {
+    let stdout = '';
+    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+    createInterface({ input: child.stderr }).on('line', line => info(redact(line)));
+    const [code] = await once(child, 'close').catch(() => {
+      throw new Error('Could not run agent-device. Check the CLI installation.');
+    });
+    let result;
+    try {
+      result = JSON.parse(stdout);
+    } catch {
+      throw new Error('No JSON result from agent-device ' + args[0] + '. Check the build status before retrying.');
+    }
+    // Xcode diagnostics or the build log tail are part of the CLI message.
+    if (result?.error) {
+      const { message, hint } = result.error;
+      throw new Error(redact([message, hint].filter(Boolean).join('\n') || 'agent-device failed.'));
+    }
+    if (cancelled || code !== 0) throw new Error('agent-device stopped. Check the build status before retrying.');
+    return result?.data;
+  } finally {
+    process.off('SIGINT', cancel);
+    process.off('SIGTERM', cancel);
+  }
 }
