@@ -32,11 +32,11 @@ function runner(t, version = 'latest', key = '') {
   const root = dirname(dirname(file('PATH').trim()));
   assert.equal(statSync(join(root, 'state')).mode & 0o777, 0o700);
   assert.ok(file('ENV').includes(join(root, 'state')));
-  function post(result) {
+  function post(result, workflowKey = 'changed') {
     Object.assign(env, {
       RESULT: result, EXPECT_HOME: version === 'latest' ? temp : join(root, 'home'),
       AGENT_DEVICE_STATE_DIR: '/wrong', AGENT_DEVICE_HOME: '/wrong',
-      AGENT_DEVICE_CLOUD_API_KEY: 'changed', EXPECT_KEY: key, PATH: '/wrong',
+      AGENT_DEVICE_CLOUD_API_KEY: workflowKey, EXPECT_KEY: key || workflowKey, PATH: '/wrong',
     });
     const output = run('post');
     return { output, calls: readFileSync(join(root, 'calls'), 'utf8') };
@@ -50,7 +50,7 @@ test('latest resolves to the installed version and leaves home and key unset', t
   assert.match(file('OUTPUT'), /^version<<.*\n0\.22\.19\n/);
   assert.doesNotMatch(file('ENV'), /AGENT_DEVICE_HOME|CLOUD_API_KEY/);
   assert.doesNotMatch(log, /add-mask/);
-  assert.deepEqual(post('empty'), { output: '', calls: disconnect + stop });
+  assert.deepEqual(post('empty', ''), { output: '', calls: disconnect + stop });
 });
 
 test('pin isolates plugins, masks and exports key, restores setup and retries pending stop', t => {
@@ -64,6 +64,12 @@ test('pin isolates plugins, masks and exports key, restores setup and retries pe
   const { calls, output } = post('retry');
   assert.equal(calls, disconnect + disconnect + stop);
   assert.doesNotMatch(output, /warning|fake%secret/);
+});
+
+test('a key set by the workflow instead of the input still releases the session', t => {
+  const { calls, output } = runner(t).post('retry', 'workflow%key');
+  assert.equal(calls, disconnect + disconnect + stop);
+  assert.match(output, /^::add-mask::workflow%25key\n$/);
 });
 
 test('a second pending stop warns without failing', t => {

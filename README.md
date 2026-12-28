@@ -19,8 +19,10 @@ steps:
   - uses: callstack/agent-device-action@v1
     with:
       device-router-key: ${{ secrets.DEVICE_ROUTER_KEY }}
-  - run: agent-device connect cloud --platform ios --max-minutes 10
+  - run: agent-device connect cloud --platform ios --max-minutes 10 --no-login > /dev/null
 ```
+
+`connect` can print a link to the live device. The example discards that output because logs of public repositories are public.
 
 ### Inputs and output
 

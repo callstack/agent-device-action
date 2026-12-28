@@ -7,7 +7,8 @@ function cleanup() {
   if (!saved) return;
   const { root, node, home } = JSON.parse(saved);
   // Use the original input again. Never persist the key in action state.
-  const key = core.getInput('device-router-key');
+  // Without the input, a key the workflow set itself still has to release its session.
+  const key = core.getInput('device-router-key') || process.env.AGENT_DEVICE_CLOUD_API_KEY;
   if (key) core.setSecret(key);
   const env = { ...process.env };
   delete env['INPUT_DEVICE-ROUTER-KEY'];
