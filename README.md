@@ -35,6 +35,6 @@ The `version` output is the exact installed CLI version. To pin both the action 
 
 ### Cleanup
 
-Each job gets a private `AGENT_DEVICE_STATE_DIR`. After the job, including failure or cancellation, the action disconnects the job’s session and stops its daemon. The session is the one named in `AGENT_DEVICE_SESSION`, or `default`. Set that variable for the whole job, because cleanup can’t see a variable set on a single step. It retries once if the release fails or is still pending. Cleanup errors produce warnings and leave the job result unchanged.
+Each job gets a private `AGENT_DEVICE_STATE_DIR`. After the job, including failure or cancellation, the action releases every session in that directory, including named sessions, and stops its daemon. Versions before 0.22.20 release only the job’s own session (job-level `AGENT_DEVICE_SESSION` or `default`). Cleanup retries once if release fails or is still pending. Cleanup errors produce warnings and leave the job result unchanged.
 
-If you book with `--session <name>`, run `agent-device disconnect --session <name>` yourself in a step with `if: always()`. Keep `--max-minutes` on every booking. If the runner dies or release fails, billing can continue until that limit.
+Keep `--max-minutes` on every booking. If the runner dies or release fails, billing can continue until that limit.
