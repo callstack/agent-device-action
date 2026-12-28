@@ -14,6 +14,8 @@ This workflow builds an iOS app, opens it on a simulator and saves a screenshot.
 
 You need a [DeviceRouter](https://router.agent-device.dev) key, saved as a repository secret named `DEVICE_ROUTER_KEY`. DeviceRouter provides the devices and build machines, and charges for the time you use. iOS builds work for accounts with builds enabled.
 
+The example is for an app at the repository root that uses npm. If yours is different, change the `npm ci` step.
+
 ```yaml
 name: Check the app
 on: pull_request
@@ -79,10 +81,10 @@ Sends your code to a cloud Mac and builds an iOS simulator app.
 | Input | Required | What it does |
 | --- | --- | --- |
 | `max-usd` | Yes | The most one build may cost, in USD. |
-| `configuration` | No | `debug` or `release`. React Native and Expo apps default to `release`. |
-| `scheme` | No | The Xcode scheme to build. |
+| `configuration` | No | `debug` or `release`. React Native and Expo apps default to `release`, other apps to `debug`. |
+| `scheme` | No | The Xcode scheme to build. Set it if your project has more than one, or to [skip builds](#skip-builds-you-dont-need). |
 | `working-directory` | No | The folder of your app. Default: the repository root. |
-| `env` | No | Names of environment variables your build needs, one per line. |
+| `env` | No | Names of [environment variables](#pass-secrets-to-a-build) your build needs, one per line. |
 
 | Output | What you get |
 | --- | --- |
@@ -125,6 +127,6 @@ The app is then built every time, because a changed value could change the app. 
 
 - **Always set `--max-minutes`.** If GitHub's runner dies, nothing can release the device, and you pay until that limit.
 - **Build before you connect to a device.** The build step stops if one is already connected.
-- **Forks have no access to your secrets.** Pull requests from forks can't use your key.
+- **Pull requests from forks can't use your key.** GitHub doesn't share secrets with them, so the job fails there.
 - **An Expo app in a subfolder needs its lockfile at the repository root.** With its own lockfile, it doesn't build.
 - **"Could not confirm that the session was released"** means a device may still be running. Check your [DeviceRouter dashboard](https://router.agent-device.dev).
