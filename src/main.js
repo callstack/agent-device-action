@@ -45,7 +45,7 @@ function setup() {
     throw new Error('Could not verify the installed agent-device version.');
   }
 
-  core.saveState('setup', JSON.stringify({ root, node: node.path, home }));
+  core.saveState('setup', JSON.stringify({ root, node: node.path, home, installed }));
   core.addPath(join(modules, '.bin'));
   core.exportVariable('AGENT_DEVICE_STATE_DIR', state);
   if (version !== 'latest') core.exportVariable('AGENT_DEVICE_HOME', home);
