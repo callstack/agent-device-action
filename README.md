@@ -1,51 +1,25 @@
-# Setup agent-device
+# agent-device for GitHub Actions
 
-Install the [agent-device CLI](https://github.com/callstack/agent-device) for the rest of a GitHub Actions job. The runner needs Node.js 22.12 or newer and npm on PATH. Use `actions/setup-node` first if needed.
+Run your mobile app on an iOS simulator or Android emulator in every pull request, from a regular Linux runner.
 
-### Without a key
+It's for mobile teams, and their coding agents, who want to see a change working in the app before they merge it. With this action, a GitHub Actions job can:
 
-Use simulators available on the runner.
+- **Use a device.** Open your app in the cloud, tap through it and take screenshots with [agent-device](https://github.com/callstack/agent-device).
+- **Build your iOS app** without a Mac runner.
+- **Clean up after itself.** Devices are released when the job ends, also when it fails or is cancelled.
 
-```yaml
-steps:
-  - uses: callstack/agent-device-action@v1
-  - run: agent-device --version
-```
+## Quick start
 
-### With [DeviceRouter](https://router.agent-device.dev)
+This workflow builds an iOS app, opens it on a simulator and saves a screenshot.
 
-```yaml
-steps:
-  - uses: callstack/agent-device-action@v1
-    with:
-      device-router-key: ${{ secrets.DEVICE_ROUTER_KEY }}
-  - run: agent-device connect cloud --platform ios --max-minutes 10 --no-login > /dev/null
-```
-
-`connect` can print a link to the live device. The example discards that output because logs of public repositories are public.
-
-### Inputs and output
-
-| Input | Description |
-| --- | --- |
-| `version` | `latest` (default) or an exact CLI version such as `0.22.19`. |
-| `device-router-key` | Optional API key. The action masks it and exports `AGENT_DEVICE_CLOUD_API_KEY` to subsequent steps. |
-
-The `version` output is the exact installed CLI version. To pin both the action and CLI, replace `@v1` with a full commit SHA and set `version`. The CLI manages its own plugins.
-
-### Cleanup
-
-Each job gets a private `AGENT_DEVICE_STATE_DIR`. After the job, including failure or cancellation, the action releases every session in that directory, including named sessions, and stops its daemon. Versions before 0.22.20 release only the job’s own session (job-level `AGENT_DEVICE_SESSION` or `default`). Cleanup retries once if release fails or is still pending. Cleanup errors produce warnings and leave the job result unchanged.
-
-Keep `--max-minutes` on every booking. If the runner dies or release fails, billing can continue until that limit.
-
-## Build an iOS simulator app
-
-For accounts with builds enabled. Use agent-device 0.22.20 or newer. Run this on Ubuntu before connecting to a simulator.
+You need a [DeviceRouter](https://router.agent-device.dev) key, saved as a repository secret named `DEVICE_ROUTER_KEY`. DeviceRouter provides the devices and build machines, and charges for the time you use. iOS builds work for accounts with builds enabled.
 
 ```yaml
+name: Check the app
+on: pull_request
+
 jobs:
-  build:
+  ios:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -53,34 +27,104 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+
+      # Install agent-device
       - uses: callstack/agent-device-action@v1
         with:
           device-router-key: ${{ secrets.DEVICE_ROUTER_KEY }}
+
+      # Build the app
       - uses: callstack/agent-device-action/build@v1
         id: app
         with:
-          scheme: MyApp
-          configuration: debug
-          max-usd: ${{ vars.BUILD_MAX_USD }}
+          max-usd: '2.00'
+
+      # Open it on a simulator and take a screenshot
+      - run: |
+          agent-device connect cloud --platform ios --max-minutes 10 --no-login > /dev/null
+          agent-device install "${{ steps.app.outputs.app-path }}" --platform ios
+          agent-device open com.example.shop
+          agent-device screenshot home.png
+      - uses: actions/upload-artifact@v6
+        with:
+          name: screenshot
+          path: home.png
 ```
 
-Running the action approves sending the CLI's staged source and starting one build up to the required `max-usd` cap. Set the repository variable above to a USD amount. Zero allows only free builds. The CLI checks the quote before booking. The action never retries a build.
+Replace `com.example.shop` with your app's bundle ID. See the [agent-device commands](https://agent-device.dev/docs/commands) for everything else you can do on the device.
 
-Use `steps.app.outputs.app-path` for the downloaded or restored `.app` archive (`.tar.gz`). `steps.app.outputs.reused` is `true` on a cache hit. Set `working-directory` to the app folder for a monorepo (default `.`). An Expo app in a subfolder with its own lockfile doesn't build yet; use a lockfile at the repository root.
+`connect` prints a link that shows the live device. `> /dev/null` keeps it out of your logs.
 
-React Native and Expo default to Release. Release always builds. Choose `configuration: debug` and set `scheme` to enable reuse. A Debug React Native app loads JavaScript from Metro.
+## What's included
 
-The action uses the project's installed Rock CLI for Rock projects and `@expo/fingerprint` otherwise. It builds fresh if the tool is missing. An exact GitHub Actions cache hit books no machine and costs nothing. Only cache apps safe to share with anyone who can read the repository's caches, including fork PRs.
+There are two actions. Use the first one in every job, and add the second when you need an iOS build.
 
-To pass build variables, add these names under `with` and set their values in the step environment:
+### `callstack/agent-device-action`
+
+Installs agent-device and releases the job's devices at the end. Needs Node.js 22.12 or newer.
+
+| Input | Required | What it does |
+| --- | --- | --- |
+| `device-router-key` | No | Your DeviceRouter key, for cloud devices and builds. Leave it out to use simulators on a macOS runner. |
+| `version` | No | The agent-device version, such as `0.22.20`. Default: `latest`. |
+
+| Output | What you get |
+| --- | --- |
+| `version` | The version that was installed. |
+
+### `callstack/agent-device-action/build`
+
+Sends your code to a cloud Mac and builds an iOS simulator app.
+
+| Input | Required | What it does |
+| --- | --- | --- |
+| `max-usd` | Yes | The most one build may cost, in USD. |
+| `configuration` | No | `debug` or `release`. React Native and Expo apps default to `release`. |
+| `scheme` | No | The Xcode scheme to build. |
+| `working-directory` | No | The folder of your app. Default: the repository root. |
+| `env` | No | Names of environment variables your build needs, one per line. |
+
+| Output | What you get |
+| --- | --- |
+| `app-path` | The path of the built app, ready for `agent-device install`. |
+| `reused` | `true` if an earlier build was used, otherwise `false`. |
+
+## Skip builds you don't need
+
+Set `configuration: debug` and a `scheme`. If nothing native changed since an earlier build, you get that app back in seconds, at no cost:
 
 ```yaml
-with:
-  max-usd: ${{ vars.BUILD_MAX_USD }}
-  env: |
-    SENTRY_AUTH_TOKEN
-env:
-  SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+- uses: callstack/agent-device-action/build@v1
+  with:
+    max-usd: '2.00'
+    configuration: debug
+    scheme: Shop
 ```
 
-Build scripts can read these values and may embed them in the app. Listing any names disables cache reads and writes.
+- This works for React Native and Expo apps with `rock` or `@expo/fingerprint` installed.
+- A debug React Native app loads its JavaScript from Metro, so Metro has to run in your job.
+- Saved apps are kept in your repository's GitHub cache. Anyone who can open a pull request, also from a fork, can read them.
+
+## Pass secrets to a build
+
+List the names in the `env` input, and set the values on the step:
+
+```yaml
+- uses: callstack/agent-device-action/build@v1
+  with:
+    max-usd: '2.00'
+    env: |
+      SENTRY_AUTH_TOKEN
+  env:
+    SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+```
+
+The app is then built every time, because a changed value could change the app. Don't print secrets in your build scripts.
+
+## Good to know
+
+- **Always set `--max-minutes`.** If GitHub's runner dies, nothing can release the device, and you pay until that limit.
+- **Build before you connect to a device.** The build step stops if one is already connected.
+- **Forks have no access to your secrets.** Pull requests from forks can't use your key.
+- **An Expo app in a subfolder needs its lockfile at the repository root.** With its own lockfile, it doesn't build.
+- **"Could not confirm that the session was released"** means a device may still be running. Check your [DeviceRouter dashboard](https://router.agent-device.dev).
