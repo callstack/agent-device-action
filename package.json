@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.js src/post.js --bundle --platform=node --format=esm --splitting --outdir=dist --entry-names=[name] --chunk-names=shared --minify --legal-comments=external --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "build": "esbuild src/main.js src/post.js --bundle --platform=node --format=esm --splitting --outdir=dist --entry-names=[name] --chunk-names=shared --minify --legal-comments=external --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && esbuild build/src/build-main.js --bundle --platform=node --format=esm --outfile=build/dist/index.js --minify --legal-comments=external --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "test": "node --test"
   },
   "dependencies": {
+    "@actions/cache": "6.3.0",
     "@actions/core": "3.0.1"
   },
   "devDependencies": {

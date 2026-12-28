@@ -1,0 +1,23 @@
+name: Build an iOS simulator app
+description: Approve sending source to DeviceRouter and build up to a spending cap, or reuse a cached Debug app.
+inputs:
+  max-usd:
+    description: Maximum charge in USD for one build. Zero allows only free builds.
+    required: true
+  working-directory:
+    description: App directory relative to the checkout.
+    default: '.'
+  scheme:
+    description: Xcode scheme. Required for reuse.
+  configuration:
+    description: debug or release. Omit for the CLI default.
+  env:
+    description: Environment variable names to forward, one per line. Disables caching.
+outputs:
+  app-path:
+    description: Absolute path to the simulator app archive.
+  reused:
+    description: Whether the app came from GitHub Actions cache.
+runs:
+  using: node24
+  main: dist/index.js
