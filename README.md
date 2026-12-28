@@ -4,9 +4,11 @@ Run your mobile app on an iOS simulator or Android emulator in every pull reques
 
 It's for mobile teams, and their coding agents, who want to see a change working in the app before they merge it. With this action, a GitHub Actions job can:
 
-- **Use a device.** Open your app in the cloud, tap through it and take screenshots with [agent-device](https://github.com/callstack/agent-device).
+- **Use a device.** Open your app, tap through it and take screenshots with [agent-device](https://github.com/callstack/agent-device).
 - **Build your iOS app** without a Mac runner.
-- **Clean up after itself.** Devices are released when the job ends, also when it fails or is cancelled.
+- **Clean up after itself.** Cloud devices are released when the job ends, also when it fails or is cancelled.
+
+Cloud devices and iOS builds come from [DeviceRouter](https://router.agent-device.dev). You can also use the action [without DeviceRouter](#use-it-without-devicerouter), with simulators on a macOS runner.
 
 ## Quick start
 
@@ -56,6 +58,23 @@ jobs:
 Replace `com.example.shop` with your app's bundle ID. See the [agent-device commands](https://agent-device.dev/docs/commands) for everything else you can do on the device.
 
 `connect` prints a link that shows the live device. `> /dev/null` keeps it out of your logs.
+
+## Use it without DeviceRouter
+
+On a macOS runner, agent-device can use the simulators that are already there. You don't need a key:
+
+```yaml
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: callstack/agent-device-action@v1
+      - run: |
+          agent-device open com.apple.Preferences --platform ios
+          agent-device screenshot settings.png
+```
+
+This opens the Settings app. To test your own app, build it in the job and run `agent-device install <path> --platform ios` first.
 
 ## What's included
 
